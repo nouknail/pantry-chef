@@ -1,4 +1,4 @@
-const CACHE = 'pantry-chef-v3';
+const CACHE = 'pantry-chef-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'data/products.json', 'data/recipes.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   ...Array.from({ length: 40 }, (_, i) => `img/r${String(i + 1).padStart(3, '0')}.jpg`)];
 
