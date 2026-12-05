@@ -132,8 +132,9 @@ function viewPantry() {
   for (const c of catsOrdered()) {
     const items = [...S.products.values()].filter(p => p.cat === c).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     const n = items.filter(p => S.pantry.has(p.id)).length;
-    h += `<details data-cat="${esc(c)}" ${S.open.has(c) ? 'open' : ''}><summary>${esc(c)} <small>${n ? n + ' из ' : ''}${items.length}</small></summary><div class="chips">${items.map(p => `<button class="chip ${S.pantry.has(p.id) ? 'on' : ''}" data-act="toggle" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div></details>`;
+    h += `<details data-cat="${esc(c)}" ${S.open.has(c) ? 'open' : ''}><summary>${esc(c)} <small>${n ? n + ' из ' : ''}${items.length}</small></summary><div class="chips grid">${items.map(p => `<button class="chip ${S.pantry.has(p.id) ? 'on' : ''}" data-act="toggle" data-id="${esc(p.id)}">${S.pantry.has(p.id) ? '✓ ' : ''}${esc(p.name)}</button>`).join('')}</div></details>`;
   }
+  if (have.length) { const n = filterRecipes().length; h += `<div class="stickybar"><button class="btn big block" data-act="show-recipes">Показать ${n} ${plural(n, ['рецепт', 'рецепта', 'рецептов'])}</button></div>`; }
   return h;
 }
 
@@ -148,23 +149,27 @@ function filterRecipes() {
   return list.sort((x, y) => x.a.miss.length - y.a.miss.length || (y.a.have / y.a.total) - (x.a.have / x.a.total) || x.r.title.localeCompare(y.r.title, 'ru'));
 }
 function cardHTML({ r, a }) {
-  const chips = r.ing.map(i => `<span class="chip ${hasP(i[0]) ? 'ok' : 'miss'} ${i[2] ? 'opt' : ''}">${esc(pname(i[0]))}</span>`).join('');
+  const sorted = [...r.ing].sort((x, y) => (hasP(x[0]) ? 1 : 0) - (hasP(y[0]) ? 1 : 0));
+  const chips = sorted.map(i => { const ok = hasP(i[0]); return `<span class="chip ${ok ? 'ok' : 'miss'} ${i[2] ? 'opt' : ''}">${ok ? '✓' : '−'} ${esc(pname(i[0]))}</span>`; }).join('');
   const low = a.miss.length > 2;
   return `<div class="card" data-act="open" data-id="${esc(r.id)}">
-    ${r.img ? `<img src="${esc(r.img)}" alt="" loading="lazy" style="width:100%;height:150px;object-fit:cover;border-radius:10px;margin-bottom:8px">` : ''}
+    ${r.img ? `<img class="thumb" src="${esc(r.img)}" alt="" loading="lazy">` : ''}
+    <div class="body">
     <h3>${esc(r.title)}</h3>
-    <div class="meta"><span class="badge ${low ? 'low' : ''}">${a.miss.length ? `не хватает: ${a.miss.length}` : 'всё есть ✓'}</span><span>${a.have} из ${a.total}</span>${r.time ? `<span>⏱ ${fmtTime(r.time)}</span>` : ''}${r.src === 'mine' ? '<span>★ мой</span>' : ''}</div>
-    <div class="chips small">${chips}</div></div>`;
+    <div class="meta"><span class="badge ${low ? 'low' : ''}">${a.miss.length ? `${a.have} из ${a.total}` : 'всё есть ✓'}</span>${r.time ? `<span>⏱ ${fmtTime(r.time)}</span>` : ''}${r.src === 'mine' ? '<span>★ мой</span>' : ''}</div>
+    <div class="chips small">${chips}</div>
+    ${a.miss.length ? `<button class="btn sec sm" data-act="shop-add" data-id="${esc(r.id)}">🛒 Добавить недостающее в покупки</button>` : ''}</div></div>`;
 }
 function recipesListHTML() {
   const l = filterRecipes();
-  if (!l.length) return `<div class="empty">${S.pantry.size ? 'Нет подходящих рецептов. Выберите «Все рецепты» или добавьте продукты.' : 'Сначала отметьте продукты на вкладке «Продукты».'}</div>`;
+  if (!l.length) return `<div class="empty">${S.pantry.size ? 'Нет подходящих рецептов. Выберите «Все» или добавьте продукты.' : 'Сначала отметьте продукты на вкладке «Продукты».'}</div>`;
   return `<div class="empty">Найдено: ${l.length} ${plural(l.length, ['рецепт', 'рецепта', 'рецептов'])}</div>` + l.map(cardHTML).join('');
 }
 function viewRecipes() {
-  const opt = (v, t) => `<option value="${v}" ${S.filter === v ? 'selected' : ''}>${t}</option>`;
+  const seg = (v, t) => `<button class="${S.filter === v ? 'on' : ''}" data-act="filter" data-f="${v}">${t}</button>`;
   return `<div class="bar"><input type="search" id="rq" placeholder="Поиск по названию" value="${esc(S.rq)}"></div>
-    <div class="bar"><select id="rf">${opt('ready', 'Можно готовить сейчас')}${opt('miss1', 'Не хватает не больше 1')}${opt('miss2', 'Не хватает не больше 2')}${opt('all', 'Все рецепты')}</select></div>
+    <div class="seg">${seg('ready', 'Всё есть')}${seg('miss1', 'До 1')}${seg('miss2', 'До 2')}${seg('all', 'Все')}</div>
+    <div class="empty">«До 1» и «До 2»: сколько продуктов не хватает.</div>
     <div id="rlist">${recipesListHTML()}</div>`;
 }
 
@@ -203,8 +208,8 @@ function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''
 function openRecipe(id) {
   const r = S.recipes.find(x => x.id === id); if (!r) return;
   const a = analyze(r);
-  const ing = r.ing.map(i => `<li class="${hasP(i[0]) ? 'ok' : 'miss'}"><span>${esc(pname(i[0]))}${i[2] ? ' <small>(по желанию)</small>' : ''}</span><small>${esc(i[1] || '')}</small></li>`).join('');
-  showModal(`${r.img ? `<img src="${esc(r.img)}" alt="" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin-bottom:10px">` : ''}
+  const ing = r.ing.map(i => `<li class="${hasP(i[0]) ? 'ok' : 'miss'}"><span>${hasP(i[0]) ? '✓' : '−'} ${esc(pname(i[0]))}${i[2] ? ' <small>(по желанию)</small>' : ''}</span><small>${esc(i[1] || '')}</small></li>`).join('');
+  showModal(`${r.img ? `<img class="thumb" src="${esc(r.img)}" alt="">` : ''}
     <h2 class="t">${esc(r.title)}</h2>
     <div class="meta">${r.time ? `<span>⏱ ${fmtTime(r.time)}</span>` : ''}${r.servings ? `<span>🍽 порций: ${r.servings}</span>` : ''}<span class="badge ${a.miss.length > 2 ? 'low' : ''}">${a.miss.length ? 'не хватает: ' + a.miss.map(pname).join(', ') : 'всё есть ✓'}</span></div>
     <h2>Ингредиенты</h2><ul class="ing">${ing}</ul>
@@ -299,6 +304,8 @@ document.addEventListener('click', async ev => {
     case 'pick-new': { const p = createProduct(t.dataset.name); S.pantry.add(p.id); save(); render(); toast(p.name + ' — добавлено'); break; }
     case 'clear-pantry': if (confirm('Убрать все продукты из наличия?')) { S.pantry.clear(); save(); render(); } break;
     case 'open': openRecipe(id); break;
+    case 'show-recipes': S.tab = 'recipes'; render(); window.scrollTo(0, 0); break;
+    case 'filter': S.filter = t.dataset.f; rerender(); break;
     case 'close': closeModal(); break;
     case 'shop-add': {
       const r = S.recipes.find(x => x.id === id), a = analyze(r);
