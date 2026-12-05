@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Что приготовить?</title>
+<meta name="theme-color" content="#2e7d32">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Что приготовить?">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><h1>Что приготовить?</h1></header>
+<main id="app"></main>
+<nav class="tabs" id="tabs">
+  <button data-act="tab" data-tab="pantry"><span>🥕</span>Продукты</button>
+  <button data-act="tab" data-tab="recipes"><span>🍲</span>Рецепты</button>
+  <button data-act="tab" data-tab="shop"><span>🛒</span>Покупки</button>
+  <button data-act="tab" data-tab="more"><span>⚙️</span>Ещё</button>
+</nav>
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
