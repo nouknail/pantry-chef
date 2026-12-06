@@ -35,7 +35,7 @@ const S = {
   base: { products: [], recipes: [], categories: [], pv: 0, rv: 0 },
   u: { pantry: [], shop: [], staples: true, customProducts: [], customRecipes: [], packs: {} },
   pantry: new Set(), products: new Map(), recipes: [], index: [],
-  tab: 'pantry', filter: 'miss2', kind: 'all', rq: '', open: new Set(), edit: null
+  tab: 'pantry', bview: 'list', f: { dish: 'miss2', cocktail: 'miss2' }, q: { dish: '', cocktail: '' }, zone: new Map(), open: new Set(), edit: null
 };
 const save = () => { S.u.pantry = [...S.pantry]; return DB.set('u', S.u); };
 
@@ -62,14 +62,22 @@ function rebuild() {
   Object.values(S.u.packs).forEach(k => addR(k.recipes, 'pack'));
   addR(S.u.customRecipes, 'mine');
   S.recipes = [...rm.values()];
+  const z = new Map();
+  S.recipes.forEach(r => { const k = isCk(r) ? 'bar' : 'food'; r.ing.forEach(i => { const o = z.get(i[0]) || {}; o[k] = true; z.set(i[0], o); }); });
+  S.zone = z;
   S.index = [...pm.values()].map(p => ({ p, names: [p.name, ...(p.syn || [])].map(norm) }));
 }
-function search(q) {
+const isCk = r => (r.tags || []).includes('коктейль');
+const BAR_CATS = ['Алкоголь', 'Напитки и бар'];
+const inZone = (p, zone) => { if (!zone) return true; if (BAR_CATS.includes(p.cat)) return zone === 'bar'; if (zone === 'food') return true; return !!(S.zone.get(p.id) || {}).bar; };
+const zoneOf = () => S.tab === 'bar' ? 'bar' : 'food';
+function search(q, zone) {
   const n = norm(q);
   if (!n) return [];
   const stem = n.length >= 5 ? n.slice(0, -2) : n;
   const out = [];
   for (const { p, names } of S.index) {
+    if (!inZone(p, zone)) continue;
     let sc = 9;
     for (const nm of names) {
       const words = nm.split(/\s+/);
@@ -106,47 +114,47 @@ function toast(msg) {
 }
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-  const v = { pantry: viewPantry, recipes: viewRecipes, shop: viewShop, more: viewMore }[S.tab];
+  const v = { pantry: () => viewPantry('food'), recipes: () => viewRecipes('dish'), bar: viewBar, shop: viewShop, more: viewMore }[S.tab];
   $('#app').innerHTML = v();
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 
-function catsOrdered() {
-  const present = new Set([...S.products.values()].map(p => p.cat));
-  const order = [...S.base.categories.filter(c => present.has(c)), ...[...present].filter(c => !S.base.categories.includes(c))];
-  return order;
+function catsOrdered(zone) {
+  const present = new Set([...S.products.values()].filter(p => inZone(p, zone)).map(p => p.cat));
+  const first = zone === 'bar' ? ['Алкоголь', 'Напитки и бар'] : [];
+  const cats = [...first, ...S.base.categories.filter(c => !first.includes(c))];
+  return [...cats.filter(c => present.has(c)), ...[...present].filter(c => !cats.includes(c))];
 }
-function suggHTML(q, act) {
-  const res = search(q);
+function suggHTML(q, act, zone) {
+  const res = search(q, zone);
   let h = res.map(p => `<button data-act="${act}" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><small>${S.pantry.has(p.id) && act === 'pick' ? '✓ есть' : esc(p.cat)}</small></button>`).join('');
   if (q.trim().length > 1 && !res.some(p => norm(p.name) === norm(q))) h += `<button data-act="${act}-new" class="new" data-name="${esc(q.trim())}"><span>+ Добавить «${esc(q.trim())}» как новый продукт</span></button>`;
   return h;
 }
 
-function viewPantry() {
-  const have = [...S.pantry].filter(id => S.products.has(id));
-  let h = `<div class="search"><input type="search" id="pq" placeholder="Добавить продукт: например, картошка" autocomplete="off" autocapitalize="none"><div class="sugg" id="sugg"></div></div>`;
+function viewPantry(zone) {
+  const bar = zone === 'bar';
+  const have = [...S.pantry].filter(id => S.products.has(id) && inZone(S.products.get(id), zone));
+  let h = `<div class="search"><input type="search" id="pq" placeholder="${bar ? 'Добавить в бар: например, ром' : 'Добавить продукт: например, картошка'}" autocomplete="off" autocapitalize="none"><div class="sugg" id="sugg"></div></div>`;
   h += `<h2>В наличии (${have.length})</h2>`;
-  h += have.length ? `<div class="chips">${have.map(id => `<button class="chip on" data-act="toggle" data-id="${esc(id)}">${esc(pname(id))} ✕</button>`).join('')}</div><div style="margin-top:10px"><button class="btn sec sm" data-act="clear-pantry">Очистить всё</button></div>` : `<div class="empty">Пока пусто. Найдите продукт выше или выберите из списка ниже.</div>`;
-  h += `<h2>Все продукты</h2>`;
-  for (const c of catsOrdered()) {
-    const items = [...S.products.values()].filter(p => p.cat === c).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  h += have.length ? `<div class="chips">${have.map(id => `<button class="chip on" data-act="toggle" data-id="${esc(id)}">${esc(pname(id))} ✕</button>`).join('')}</div><div style="margin-top:10px"><button class="btn sec sm" data-act="clear-pantry" data-zone="${zone}">Очистить всё</button></div>` : `<div class="empty">Пока пусто. Найдите ${bar ? 'ингредиент' : 'продукт'} выше или выберите из списка ниже.</div>`;
+  h += `<h2>${bar ? 'Все ингредиенты бара' : 'Все продукты'}</h2>`;
+  for (const c of catsOrdered(zone)) {
+    const items = [...S.products.values()].filter(p => p.cat === c && inZone(p, zone)).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     const n = items.filter(p => S.pantry.has(p.id)).length;
     h += `<details data-cat="${esc(c)}" ${S.open.has(c) ? 'open' : ''}><summary>${esc(c)} <small>${n ? n + ' из ' : ''}${items.length}</small></summary><div class="chips grid">${items.map(p => `<button class="chip ${S.pantry.has(p.id) ? 'on' : ''}" data-act="toggle" data-id="${esc(p.id)}">${S.pantry.has(p.id) ? '✓ ' : ''}${esc(p.name)}</button>`).join('')}</div></details>`;
   }
-  if (have.length) { const n = filterRecipes().length; h += `<div class="stickybar"><button class="btn big block" data-act="show-recipes">Показать ${n} ${plural(n, ['рецепт', 'рецепта', 'рецептов'])}</button></div>`; }
+  if (have.length) { const k = bar ? 'cocktail' : 'dish'; const n = filterRecipes(k).length; h += `<div class="stickybar"><button class="btn big block" data-act="show-recipes" data-kind="${k}">Показать ${n} ${bar ? plural(n, ['коктейль', 'коктейля', 'коктейлей']) : plural(n, ['рецепт', 'рецепта', 'рецептов'])}</button></div>`; }
   return h;
 }
 
-function filterRecipes() {
-  const q = norm(S.rq);
+function filterRecipes(kind) {
+  const q = norm(S.q[kind]);
   const list = S.recipes.map(r => ({ r, a: analyze(r) })).filter(({ r, a }) => {
     if (q && !norm(r.title).includes(q)) return false;
-    const ck = (r.tags || []).includes('коктейль');
-    if (S.kind === 'dish' && ck) return false;
-    if (S.kind === 'cocktail' && !ck) return false;
-    if (S.filter === 'all') return true;
-    const lim = { ready: 0, miss1: 1, miss2: 2 }[S.filter];
+    if ((kind === 'cocktail') !== isCk(r)) return false;
+    if (S.f[kind] === 'all') return true;
+    const lim = { ready: 0, miss1: 1, miss2: 2 }[S.f[kind]];
     return a.owned >= 1 && a.miss.length <= lim;
   });
   return list.sort((x, y) => x.a.miss.length - y.a.miss.length || (y.a.have / y.a.total) - (x.a.have / x.a.total) || x.r.title.localeCompare(y.r.title, 'ru'));
@@ -163,18 +171,23 @@ function cardHTML({ r, a }) {
     <div class="chips small">${chips}</div>
     ${a.miss.length ? `<button class="btn sec sm" data-act="shop-add" data-id="${esc(r.id)}">🛒 Добавить недостающее в покупки</button>` : ''}</div></div>`;
 }
-function recipesListHTML() {
-  const l = filterRecipes();
-  if (!l.length) return `<div class="empty">${S.pantry.size ? 'Нет подходящих рецептов. Выберите «Все» или добавьте продукты.' : 'Сначала отметьте продукты на вкладке «Продукты».'}</div>`;
-  return `<div class="empty">Найдено: ${l.length} ${plural(l.length, ['рецепт', 'рецепта', 'рецептов'])}</div>` + l.map(cardHTML).join('');
+function recipesListHTML(kind) {
+  const l = filterRecipes(kind), ck = kind === 'cocktail';
+  const has = [...S.pantry].some(id => S.products.has(id) && inZone(S.products.get(id), ck ? 'bar' : 'food'));
+  if (!l.length) return `<div class="empty">${has ? 'Нет подходящих рецептов. Выберите «Все» или добавьте ' + (ck ? 'ингредиенты.' : 'продукты.') : (ck ? 'Сначала отметьте ингредиенты на странице «Мой бар».' : 'Сначала отметьте продукты на вкладке «Продукты».')}</div>`;
+  return `<div class="empty">Найдено: ${l.length} ${ck ? plural(l.length, ['коктейль', 'коктейля', 'коктейлей']) : plural(l.length, ['рецепт', 'рецепта', 'рецептов'])}</div>` + l.map(cardHTML).join('');
 }
-function viewRecipes() {
-  const seg = (v, t) => `<button class="${S.filter === v ? 'on' : ''}" data-act="filter" data-f="${v}">${t}</button>`;
-  return `<div class="bar"><input type="search" id="rq" placeholder="Поиск по названию" value="${esc(S.rq)}"></div>
-    <div class="seg">${['all:Всё', 'dish:Блюда', 'cocktail:Коктейли'].map(x => { const [v, t] = x.split(':'); return `<button class="${S.kind === v ? 'on' : ''}" data-act="kind" data-f="${v}">${t}</button>`; }).join('')}</div>
+function viewRecipes(kind) {
+  const seg = (v, t) => `<button class="${S.f[kind] === v ? 'on' : ''}" data-act="filter" data-kind="${kind}" data-f="${v}">${t}</button>`;
+  return `<div class="bar"><input type="search" id="rq" data-kind="${kind}" placeholder="Поиск по названию" value="${esc(S.q[kind])}"></div>
     <div class="seg">${seg('ready', 'Всё есть')}${seg('miss1', 'До 1')}${seg('miss2', 'До 2')}${seg('all', 'Все')}</div>
-    <div class="empty">«До 1» и «До 2»: сколько продуктов не хватает.</div>
-    <div id="rlist">${recipesListHTML()}</div>`;
+    <div class="empty">«До 1» и «До 2»: сколько ${kind === 'cocktail' ? 'ингредиентов' : 'продуктов'} не хватает.</div>
+    <div id="rlist">${recipesListHTML(kind)}</div>`;
+}
+function viewBar() {
+  const sw = (v, t) => `<button class="${S.bview === v ? 'on' : ''}" data-act="bview" data-f="${v}">${t}</button>`;
+  const n = [...S.pantry].filter(id => S.products.has(id) && inZone(S.products.get(id), 'bar')).length;
+  return `<div class="seg">${sw('list', 'Коктейли')}${sw('stock', 'Мой бар (' + n + ')')}</div>` + (S.bview === 'list' ? viewRecipes('cocktail') : viewPantry('bar'));
 }
 
 function viewShop() {
@@ -304,14 +317,14 @@ document.addEventListener('click', async ev => {
   const id = t.dataset.id, act = t.dataset.act;
   switch (act) {
     case 'tab': S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); break;
+    case 'bview': S.bview = t.dataset.f; render(); window.scrollTo(0, 0); break;
     case 'toggle': S.pantry.has(id) ? S.pantry.delete(id) : S.pantry.add(id); save(); rerender(); break;
     case 'pick': S.pantry.add(id); save(); render(); $('#pq').focus(); toast(pname(id) + ' — добавлено'); break;
     case 'pick-new': { const p = createProduct(t.dataset.name); S.pantry.add(p.id); save(); render(); toast(p.name + ' — добавлено'); break; }
-    case 'clear-pantry': if (confirm('Убрать все продукты из наличия?')) { S.pantry.clear(); save(); render(); } break;
+    case 'clear-pantry': if (confirm(t.dataset.zone === 'bar' ? 'Убрать все ингредиенты бара из наличия?' : 'Убрать все продукты из наличия?')) { [...S.pantry].forEach(x => { if (inZone(S.products.get(x) || {}, t.dataset.zone)) S.pantry.delete(x); }); save(); render(); } break;
     case 'open': openRecipe(id); break;
-    case 'show-recipes': S.tab = 'recipes'; render(); window.scrollTo(0, 0); break;
-    case 'kind': S.kind = t.dataset.f; rerender(); break;
-    case 'filter': S.filter = t.dataset.f; rerender(); break;
+    case 'show-recipes': if (t.dataset.kind === 'cocktail') { S.tab = 'bar'; S.bview = 'list'; } else S.tab = 'recipes'; render(); window.scrollTo(0, 0); break;
+    case 'filter': S.f[t.dataset.kind] = t.dataset.f; rerender(); break;
     case 'close': closeModal(); break;
     case 'shop-add': {
       const r = S.recipes.find(x => x.id === id), a = analyze(r);
@@ -338,14 +351,13 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
-  if (t.id === 'pq') $('#sugg').innerHTML = suggHTML(t.value, 'pick');
+  if (t.id === 'pq') $('#sugg').innerHTML = suggHTML(t.value, 'pick', zoneOf());
   else if (t.id === 'eq') $('#esugg').innerHTML = suggHTML(t.value, 'e-add');
-  else if (t.id === 'rq') { S.rq = t.value; $('#rlist').innerHTML = recipesListHTML(); }
+  else if (t.id === 'rq') { S.q[t.dataset.kind] = t.value; $('#rlist').innerHTML = recipesListHTML(t.dataset.kind); }
 });
 document.addEventListener('change', ev => {
   const t = ev.target;
-  if (t.id === 'rf') { S.filter = t.value; $('#rlist').innerHTML = recipesListHTML(); }
-  else if (t.id === 'staples') { S.u.staples = t.checked; save(); }
+  if (t.id === 'staples') { S.u.staples = t.checked; save(); }
   else if (t.id === 'file' && t.files[0]) { importFile(t.files[0]); t.value = ''; }
 });
 document.addEventListener('toggle', ev => {
@@ -362,7 +374,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#mod
   S.pantry = new Set(S.u.pantry);
   try { await loadBase(); } catch (e) { $('#app').innerHTML = '<div class="empty">Не удалось загрузить базу рецептов. Откройте приложение один раз с интернетом.</div>'; return; }
   rebuild();
-  if (S.pantry.size) S.tab = 'recipes';
+  if ([...S.pantry].some(id => inZone(S.products.get(id) || {}, 'food'))) S.tab = 'recipes';
   render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
