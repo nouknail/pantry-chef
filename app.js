@@ -115,6 +115,7 @@ function toast(msg) {
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
   const v = { pantry: () => viewPantry('food'), recipes: () => viewRecipes('dish'), bar: viewBar, shop: viewShop, more: viewMore }[S.tab];
+  document.body.classList.toggle('barmode', S.tab === 'bar');
   $('#app').innerHTML = v();
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -160,16 +161,16 @@ function filterRecipes(kind) {
   });
   return list.sort((x, y) => x.a.miss.length - y.a.miss.length || (y.a.have / y.a.total) - (x.a.have / x.a.total) || x.r.title.localeCompare(y.r.title, 'ru'));
 }
+const ageTag = r => (r.tags || []).includes('алкогольный') ? '<span class="age">18+</span>' : '';
 function cardHTML({ r, a }) {
   const sorted = [...r.ing].sort((x, y) => (hasP(x[0]) ? 1 : 0) - (hasP(y[0]) ? 1 : 0));
   const chips = sorted.map(i => { const ok = hasP(i[0]); return `<span class="chip ${ok ? 'ok' : 'miss'} ${i[2] ? 'opt' : ''}">${ok ? '✓' : '−'} ${esc(pname(i[0]))}</span>`; }).join('');
   const low = a.miss.length > 2;
   return `<div class="card" data-act="open" data-id="${esc(r.id)}">
-    ${r.img ? `<img class="thumb" src="${esc(r.img)}" alt="" loading="lazy">` : ''}
-    <div class="body">
-    <h3>${esc(r.title)}</h3>
-    <div class="meta"><span class="badge ${low ? 'low' : ''}">${a.miss.length ? `${a.have} из ${a.total}` : 'всё есть ✓'}</span>${r.time ? `<span>⏱ ${fmtTime(r.time)}</span>` : ''}${r.src === 'mine' ? '<span>★ мой</span>' : ''}</div>
-    <div class="chips small">${chips}</div>
+    <div class="ctop">${r.img ? `<img class="thumb" src="${esc(r.img)}" alt="" loading="lazy">` : ''}
+    <div class="cinfo"><h3>${esc(r.title)}${ageTag(r)}</h3>
+    <div class="meta"><span class="badge ${low ? 'low' : ''}">${a.miss.length ? `${a.have} из ${a.total}` : 'всё есть ✓'}</span>${r.time ? `<span>⏱ ${fmtTime(r.time)}</span>` : ''}${r.src === 'mine' ? '<span>★ мой</span>' : ''}</div></div></div>
+    <div class="body"><div class="chips small">${chips}</div>
     ${a.miss.length ? `<button class="btn sec sm" data-act="shop-add" data-id="${esc(r.id)}">🛒 Добавить недостающее в покупки</button>` : ''}</div></div>`;
 }
 function recipesListHTML(kind) {
@@ -230,7 +231,7 @@ function openRecipe(id) {
   const a = analyze(r);
   const ing = r.ing.map(i => `<li class="${hasP(i[0]) ? 'ok' : 'miss'}"><span>${hasP(i[0]) ? '✓' : '−'} ${esc(pname(i[0]))}${i[2] ? ' <small>(по желанию)</small>' : ''}</span><small>${esc(i[1] || '')}</small></li>`).join('');
   showModal(`${r.img ? `<img class="thumb" src="${esc(r.img)}" alt="">` : ''}
-    <h2 class="t">${esc(r.title)}</h2>
+    <h2 class="t">${esc(r.title)}${ageTag(r)}</h2>
     <div class="meta">${r.time ? `<span>⏱ ${fmtTime(r.time)}</span>` : ''}${r.servings ? `<span>🍽 порций: ${r.servings}</span>` : ''}<span class="badge ${a.miss.length > 2 ? 'low' : ''}">${a.miss.length ? 'не хватает: ' + a.miss.map(pname).join(', ') : 'всё есть ✓'}</span></div>
     <h2>Ингредиенты</h2><ul class="ing">${ing}</ul>
     ${a.miss.length ? `<button class="btn block" data-act="shop-add" data-id="${esc(r.id)}">Добавить недостающее в покупки</button>` : ''}
@@ -238,6 +239,7 @@ function openRecipe(id) {
     ${(r.tags || []).includes('алкогольный') ? '<div class="empty">18+. Алкоголь вреден для здоровья. Не садитесь за руль.</div>' : ''}
     ${r.src === 'mine' ? `<button class="btn sec block" data-act="edit" data-id="${esc(r.id)}">Править рецепт</button>` : ''}
     <button class="btn sec block" data-act="close">Закрыть</button>`);
+  $('#modal .sheet').classList.toggle('barmode', isCk(r));
 }
 
 function openEditor(id) {
