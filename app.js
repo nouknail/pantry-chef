@@ -35,7 +35,7 @@ const S = {
   base: { products: [], recipes: [], categories: [], pv: 0, rv: 0 },
   u: { pantry: [], shop: [], staples: true, customProducts: [], customRecipes: [], packs: {} },
   pantry: new Set(), products: new Map(), recipes: [], index: [],
-  tab: 'pantry', bview: 'list', f: { dish: 'miss2', cocktail: 'miss2' }, q: { dish: '', cocktail: '' }, zone: new Map(), open: new Set(), edit: null
+  tab: 'pantry', bview: 'list', alc: 'all', f: { dish: 'miss2', cocktail: 'miss2' }, q: { dish: '', cocktail: '' }, zone: new Map(), open: new Set(), edit: null
 };
 const save = () => { S.u.pantry = [...S.pantry]; return DB.set('u', S.u); };
 
@@ -153,6 +153,7 @@ function filterRecipes(kind) {
   const list = S.recipes.map(r => ({ r, a: analyze(r) })).filter(({ r, a }) => {
     if (q && !norm(r.title).includes(q)) return false;
     if ((kind === 'cocktail') !== isCk(r)) return false;
+    if (kind === 'cocktail' && S.alc !== 'all' && (r.tags || []).includes('алкогольный') !== (S.alc === 'alc')) return false;
     if (S.f[kind] === 'all') return true;
     const lim = { ready: 0, miss1: 1, miss2: 2 }[S.f[kind]];
     return a.owned >= 1 && a.miss.length <= lim;
@@ -179,7 +180,9 @@ function recipesListHTML(kind) {
 }
 function viewRecipes(kind) {
   const seg = (v, t) => `<button class="${S.f[kind] === v ? 'on' : ''}" data-act="filter" data-kind="${kind}" data-f="${v}">${t}</button>`;
+  const alc = kind === 'cocktail' ? `<div class="seg">${[['all', 'Все'], ['alc', '18+ алкогольные'], ['na', 'Безалкогольные']].map(([v, t]) => `<button class="${S.alc === v ? 'on' : ''}" data-act="alc" data-f="${v}">${t}</button>`).join('')}</div>` : '';
   return `<div class="bar"><input type="search" id="rq" data-kind="${kind}" placeholder="Поиск по названию" value="${esc(S.q[kind])}"></div>
+    ${alc}
     <div class="seg">${seg('ready', 'Всё есть')}${seg('miss1', 'До 1')}${seg('miss2', 'До 2')}${seg('all', 'Все')}</div>
     <div class="empty">«До 1» и «До 2»: сколько ${kind === 'cocktail' ? 'ингредиентов' : 'продуктов'} не хватает.</div>
     <div id="rlist">${recipesListHTML(kind)}</div>`;
@@ -324,6 +327,7 @@ document.addEventListener('click', async ev => {
     case 'clear-pantry': if (confirm(t.dataset.zone === 'bar' ? 'Убрать все ингредиенты бара из наличия?' : 'Убрать все продукты из наличия?')) { [...S.pantry].forEach(x => { if (inZone(S.products.get(x) || {}, t.dataset.zone)) S.pantry.delete(x); }); save(); render(); } break;
     case 'open': openRecipe(id); break;
     case 'show-recipes': if (t.dataset.kind === 'cocktail') { S.tab = 'bar'; S.bview = 'list'; } else S.tab = 'recipes'; render(); window.scrollTo(0, 0); break;
+    case 'alc': S.alc = t.dataset.f; rerender(); break;
     case 'filter': S.f[t.dataset.kind] = t.dataset.f; rerender(); break;
     case 'close': closeModal(); break;
     case 'shop-add': {
