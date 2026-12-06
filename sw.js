@@ -1,5 +1,5 @@
-const CACHE = 'pantry-chef-v12';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'data/products.json', 'data/recipes.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+const CACHE = 'pantry-chef-v13';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'data/products.json', 'data/recipes.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', ...['lora-cyrillic-600-normal','lora-latin-600-normal','pt-sans-cyrillic-400-normal','pt-sans-latin-400-normal','pt-sans-cyrillic-700-normal','pt-sans-latin-700-normal'].map(n => `fonts/${n}.woff2`),
   ...Array.from({ length: 102 }, (_, i) => `img/r${String(i + 1).padStart(3, '0')}.jpg`)];
 
 self.addEventListener('install', e => {
