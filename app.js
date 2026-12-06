@@ -35,7 +35,7 @@ const S = {
   base: { products: [], recipes: [], categories: [], pv: 0, rv: 0 },
   u: { pantry: [], shop: [], staples: true, customProducts: [], customRecipes: [], packs: {} },
   pantry: new Set(), products: new Map(), recipes: [], index: [],
-  tab: 'pantry', filter: 'miss2', rq: '', open: new Set(), edit: null
+  tab: 'pantry', filter: 'miss2', kind: 'all', rq: '', open: new Set(), edit: null
 };
 const save = () => { S.u.pantry = [...S.pantry]; return DB.set('u', S.u); };
 
@@ -142,6 +142,9 @@ function filterRecipes() {
   const q = norm(S.rq);
   const list = S.recipes.map(r => ({ r, a: analyze(r) })).filter(({ r, a }) => {
     if (q && !norm(r.title).includes(q)) return false;
+    const ck = (r.tags || []).includes('коктейль');
+    if (S.kind === 'dish' && ck) return false;
+    if (S.kind === 'cocktail' && !ck) return false;
     if (S.filter === 'all') return true;
     const lim = { ready: 0, miss1: 1, miss2: 2 }[S.filter];
     return a.owned >= 1 && a.miss.length <= lim;
@@ -168,6 +171,7 @@ function recipesListHTML() {
 function viewRecipes() {
   const seg = (v, t) => `<button class="${S.filter === v ? 'on' : ''}" data-act="filter" data-f="${v}">${t}</button>`;
   return `<div class="bar"><input type="search" id="rq" placeholder="Поиск по названию" value="${esc(S.rq)}"></div>
+    <div class="seg">${['all:Всё', 'dish:Блюда', 'cocktail:Коктейли'].map(x => { const [v, t] = x.split(':'); return `<button class="${S.kind === v ? 'on' : ''}" data-act="kind" data-f="${v}">${t}</button>`; }).join('')}</div>
     <div class="seg">${seg('ready', 'Всё есть')}${seg('miss1', 'До 1')}${seg('miss2', 'До 2')}${seg('all', 'Все')}</div>
     <div class="empty">«До 1» и «До 2»: сколько продуктов не хватает.</div>
     <div id="rlist">${recipesListHTML()}</div>`;
@@ -215,6 +219,7 @@ function openRecipe(id) {
     <h2>Ингредиенты</h2><ul class="ing">${ing}</ul>
     ${a.miss.length ? `<button class="btn block" data-act="shop-add" data-id="${esc(r.id)}">Добавить недостающее в покупки</button>` : ''}
     <h2>Приготовление</h2><ol>${(r.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${(r.tags || []).includes('алкогольный') ? '<div class="empty">18+. Алкоголь вреден для здоровья. Не садитесь за руль.</div>' : ''}
     ${r.src === 'mine' ? `<button class="btn sec block" data-act="edit" data-id="${esc(r.id)}">Править рецепт</button>` : ''}
     <button class="btn sec block" data-act="close">Закрыть</button>`);
 }
@@ -305,6 +310,7 @@ document.addEventListener('click', async ev => {
     case 'clear-pantry': if (confirm('Убрать все продукты из наличия?')) { S.pantry.clear(); save(); render(); } break;
     case 'open': openRecipe(id); break;
     case 'show-recipes': S.tab = 'recipes'; render(); window.scrollTo(0, 0); break;
+    case 'kind': S.kind = t.dataset.f; rerender(); break;
     case 'filter': S.filter = t.dataset.f; rerender(); break;
     case 'close': closeModal(); break;
     case 'shop-add': {
