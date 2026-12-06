@@ -68,7 +68,7 @@ function rebuild() {
   S.index = [...pm.values()].map(p => ({ p, names: [p.name, ...(p.syn || [])].map(norm) }));
 }
 const isCk = r => (r.tags || []).includes('коктейль');
-const BAR_CATS = ['Алкоголь', 'Напитки и бар'];
+const BAR_CATS = ['Алкоголь', 'Напитки и бар', 'Сиропы'];
 const inZone = (p, zone) => { if (!zone) return true; if (BAR_CATS.includes(p.cat)) return zone === 'bar'; if (zone === 'food') return true; return !!(S.zone.get(p.id) || {}).bar; };
 const zoneOf = () => S.tab === 'bar' ? 'bar' : 'food';
 function search(q, zone) {
@@ -121,7 +121,7 @@ function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y);
 
 function catsOrdered(zone) {
   const present = new Set([...S.products.values()].filter(p => inZone(p, zone)).map(p => p.cat));
-  const first = zone === 'bar' ? ['Алкоголь', 'Напитки и бар'] : [];
+  const first = zone === 'bar' ? BAR_CATS : [];
   const cats = [...first, ...S.base.categories.filter(c => !first.includes(c))];
   return [...cats.filter(c => present.has(c)), ...[...present].filter(c => !cats.includes(c))];
 }
